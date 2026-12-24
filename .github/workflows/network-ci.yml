@@ -1,0 +1,47 @@
+name: Network CI Pipeline
+
+# این پایپ‌لاین هر وقت روی شاخه main پوش بشه یا PR باز بشه اجرا می‌شه
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-network:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. دریافت کدهای ریپازیتوری روی سرور گیتهاب
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. نصب پایتون و pytest
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: pip install pytest
+
+      # 3. نصب Containerlab روی سرور اوبونتوی گیتهاب
+      - name: Install Containerlab
+        run: bash -c "$(curl -sL https://get.containerlab.dev)"
+
+      # 4. بالا آوردن توپولوژی شبکه
+      - name: Deploy Containerlab topology
+        run: sudo containerlab deploy -t topology.clab.yml
+
+      # 5. مکث کوتاه برای تشکیل همسایگی‌های OSPF
+      - name: Wait for OSPF convergence
+        run: sleep 12
+
+      # 6. اجرای تست‌های خودکار pytest
+      - name: Run network validation tests
+        run: pytest -v
+
+      # 7. پاک‌سازی لابراتوار (حتی اگر تست‌ها Fail بشن)
+      - name: Destroy Containerlab topology
+        if: always()
+        run: sudo containerlab destroy -t topology.clab.yml
